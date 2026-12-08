@@ -1,0 +1,110 @@
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "com.facebook.react"
+
+import java.io.FileInputStream
+import java.util.Properties
+
+/**
+ * Clean-room production-grade Android build configuration for the IEEE experiment:
+ * - Reads VERSION_CODE from env (Jenkins BUILD_NUMBER) & VERSION_NAME from env
+ * - Uses signingConfigs.release from android/keystore.properties (experiment keystore)
+ * - Defines 2 product flavors: `baseline` vs `flagged` (for APK Size Overhead measurement)
+ * - No AppSuit, no internal secret encryption, safe for public GitHub replication package
+ */
+def envVersionCode = (System.getenv("VERSION_CODE") ?: System.getenv("BUILD_NUMBER") ?: "1").toInteger()
+def envVersionName = System.getenv("VERSION_NAME") ?: "1.0.${envVersionCode}"
+
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
+react {
+    /* Variants */
+    debuggableVariants = ["baselineDebug", "flaggedDebug"]
+
+    /* Autolinking */
+    autolinkLibrariesWithApp()
+}
+
+def enableProguardInReleaseBuilds = false
+def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
+
+android {
+    ndkVersion rootProject.ext.ndkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
+
+    namespace "com.mobileflowexperiment"
+    defaultConfig {
+        applicationId "com.mobileflowexperiment"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode envVersionCode
+        versionName envVersionName
+    }
+
+    flavorDimensions "experiment"
+    productFlavors {
+        baseline {
+            dimension "experiment"
+            buildConfigField "boolean", "ENABLE_REMOTE_CONFIG", "false"
+        }
+        flagged {
+            dimension "experiment"
+            buildConfigField "boolean", "ENABLE_REMOTE_CONFIG", "true"
+        }
+    }
+
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+        release {
+            if (keystorePropertiesFile.exists()) {
+                storeFile file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            } else {
+                logger.lifecycle("[WARN] android/keystore.properties not found; falling back to debug.keystore for local build.")
+                storeFile file('debug.keystore')
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled enableProguardInReleaseBuilds
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+}
+
+dependencies {
+    implementation("com.facebook.react:react-android")
+
+    if (hermesEnabled.toBoolean()) {
+        implementation("com.facebook.react:hermes-android")
+    } else {
+        implementation jscFlavor
+    }
+}
+
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+} else {
+    logger.lifecycle("[WARN] android/app/google-services.json not found. Add your real Firebase google-services.json before testing Firebase Remote Config.")
+}
