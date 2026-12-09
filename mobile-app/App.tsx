@@ -12,6 +12,7 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import {
+  evaluasiPetaFlagAlur,
   KONFIGURASI_EKSPERIMEN,
   KunciAlur,
   SumberAlur,
@@ -37,11 +38,11 @@ function LayarEksperimen() {
   const jarakAman = useSafeAreaInsets();
   const strategi = KONFIGURASI_EKSPERIMEN.STRATEGI_RILIS;
 
-  // Tentukan alur awal: dari compile-time (Strategi 1) atau default Remote Config (Strategi 2)
+  // Tentukan alur awal melalui evaluator tunggal (App tidak menyentuh JSON FF_A/FF_B/FF_C langsung)
   const kunciAlurAwal: KunciAlur =
     strategi === 'version_release'
-      ? KONFIGURASI_EKSPERIMEN.ALUR_KOMPILASI
-      : KONFIGURASI_EKSPERIMEN.ALUR_DEFAULT;
+      ? evaluasiPetaFlagAlur(KONFIGURASI_EKSPERIMEN.FLAG_KOMPILASI)
+      : evaluasiPetaFlagAlur(KONFIGURASI_EKSPERIMEN.FLAG_DEFAULT);
 
   const [kunciAlurAktif, setKunciAlurAktif] =
     useState<KunciAlur>(kunciAlurAwal);
@@ -74,7 +75,7 @@ function LayarEksperimen() {
 
     (async () => {
       const hasil = await inisialisasiDanAmbilAlur(
-        KONFIGURASI_EKSPERIMEN.ALUR_DEFAULT,
+        evaluasiPetaFlagAlur(KONFIGURASI_EKSPERIMEN.FLAG_DEFAULT),
       );
       if (!masihTerpasang) {
         return;

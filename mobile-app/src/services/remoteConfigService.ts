@@ -1,5 +1,6 @@
 import {
-  apakahKunciAlurValid,
+  evaluasiFlagAlurDariJson,
+  evaluasiPetaFlagAlur,
   KONFIGURASI_EKSPERIMEN,
   KunciAlur,
 } from '../config/experimentConfig';
@@ -20,6 +21,11 @@ type InstansRemoteConfig = {
   ) => () => void;
 };
 
+const JSON_FLAG_DEFAULT = JSON.stringify(KONFIGURASI_EKSPERIMEN.FLAG_DEFAULT);
+const ALUR_FALLBACK_DEFAULT: KunciAlur = evaluasiPetaFlagAlur(
+  KONFIGURASI_EKSPERIMEN.FLAG_DEFAULT,
+);
+
 function ambilInstansRemoteConfig(): InstansRemoteConfig | null {
   try {
     // Gunakan lazy require agar flavor baseline atau mode tanpa native Firebase tetap aman tanpa crash
@@ -34,21 +40,29 @@ function ambilInstansRemoteConfig(): InstansRemoteConfig | null {
   }
 }
 
+// Membaca string JSON `flow_feature_flags` dari Remote Config lalu
+// mengevaluasinya lewat evaluator tunggal (Lapis 1, 2, 3).
 export function bacaAlurAktifDariRemoteConfig(
-  cadangan: KunciAlur = KONFIGURASI_EKSPERIMEN.ALUR_DEFAULT,
+  cadangan: KunciAlur = ALUR_FALLBACK_DEFAULT,
 ): KunciAlur {
   const remoteConfig = ambilInstansRemoteConfig();
   if (!remoteConfig) {
     return cadangan;
   }
-  const nilai = remoteConfig
-    .getString(KONFIGURASI_EKSPERIMEN.KUNCI_REMOTE_CONFIG)
-    ?.trim();
-  return apakahKunciAlurValid(nilai) ? nilai : cadangan;
+  const jsonMentah = remoteConfig.getString(
+    KONFIGURASI_EKSPERIMEN.KUNCI_REMOTE_CONFIG,
+  );
+  if (!jsonMentah?.trim()) {
+    return cadangan;
+  }
+  return evaluasiFlagAlurDariJson(jsonMentah);
 }
 
+// Inisialisasi Remote Config + Lapis 4 (Offline / Fetch Failure Guard):
+// memasang default JSON lokal; jika fetch gagal, tetap mempertahankan cache/default terakhir
+// lalu memprosesnya melalui evaluator tunggal yang sama.
 export async function inisialisasiDanAmbilAlur(
-  alurBawaan: KunciAlur = KONFIGURASI_EKSPERIMEN.ALUR_DEFAULT,
+  alurBawaan: KunciAlur = ALUR_FALLBACK_DEFAULT,
 ): Promise<{ alur: KunciAlur; berhasilAmbil: boolean; err?: string }> {
   const remoteConfig = ambilInstansRemoteConfig();
   if (!remoteConfig) {
@@ -64,7 +78,7 @@ export async function inisialisasiDanAmbilAlur(
       minimumFetchIntervalMillis: KONFIGURASI_EKSPERIMEN.INTERVAL_FETCH_MIN_MS,
     });
     await remoteConfig.setDefaults({
-      [KONFIGURASI_EKSPERIMEN.KUNCI_REMOTE_CONFIG]: alurBawaan,
+      [KONFIGURASI_EKSPERIMEN.KUNCI_REMOTE_CONFIG]: JSON_FLAG_DEFAULT,
     });
     const berhasilAmbil = await remoteConfig.fetchAndActivate();
     const alur = bacaAlurAktifDariRemoteConfig(alurBawaan);
@@ -80,7 +94,7 @@ export async function inisialisasiDanAmbilAlur(
 }
 
 export async function ambilAlurManual(
-  cadangan: KunciAlur = KONFIGURASI_EKSPERIMEN.ALUR_DEFAULT,
+  cadangan: KunciAlur = ALUR_FALLBACK_DEFAULT,
 ): Promise<{ alur: KunciAlur; berhasilAmbil: boolean; err?: string }> {
   const remoteConfig = ambilInstansRemoteConfig();
   if (!remoteConfig) {
@@ -98,7 +112,7 @@ export async function ambilAlurManual(
   } catch (err) {
     const pesan = err instanceof Error ? err.message : String(err);
     return {
-      alur: cadangan,
+      alur: bacaAlurAktifDariRemoteConfig(cadangan),
       berhasilAmbil: false,
       err: pesan,
     };
@@ -124,7 +138,7 @@ export function berlanggananPembaruanAlur(
         try {
           await remoteConfig.activate();
           const alurBerikutnya = bacaAlurAktifDariRemoteConfig(
-            KONFIGURASI_EKSPERIMEN.ALUR_DEFAULT,
+            ALUR_FALLBACK_DEFAULT,
           );
           saatAlurDiperbarui(alurBerikutnya);
         } catch (errAktivasi) {
