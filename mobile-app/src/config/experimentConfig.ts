@@ -8,28 +8,99 @@ export type SumberAlur =
   | 'remote_config_fetch'
   | 'remote_config_realtime';
 
+export interface PetaFlagAlur {
+  readonly FF_A: boolean;
+  readonly FF_B: boolean;
+  readonly FF_C: boolean;
+}
+
 export const DAFTAR_KUNCI_ALUR_VALID: readonly KunciAlur[] = [
   'flow_a',
   'flow_b',
   'flow_c',
 ] as const;
 
+// default state
+export const FLAG_ALUR_DEFAULT: PetaFlagAlur = {
+  FF_A: true,
+  FF_B: false,
+  FF_C: false,
+};
+
 export function apakahKunciAlurValid(nilai: string): nilai is KunciAlur {
   return (DAFTAR_KUNCI_ALUR_VALID as readonly string[]).includes(nilai);
 }
 
-// konfigurasi experiment 1: version release (default) 2: remote config (fetch) + feature flag (realtime) 
+// Evaluator tunggal terpusat (SharedMethod & AvoidDuplicate): conflicted resolution
+export function evaluasiPetaFlagAlur(petaFlag: PetaFlagAlur): KunciAlur {
+  if (petaFlag.FF_C === true) {
+    return 'flow_c';
+  }
+  if (petaFlag.FF_B === true) {
+    return 'flow_b';
+  }
+  if (petaFlag.FF_A === true) {
+    return 'flow_a';
+  }
+  return 'flow_a';
+}
+
+// Parser & evaluator JSON tunggal dari Firebase Remote Config:
+// - Lapis 1 (Malformed / Empty JSON Guard): JSON kosong/rusak -> fallback FLAG_ALUR_DEFAULT ('flow_a')
+// - Lapis 2 & 3 diteruskan ke evaluasiPetaFlagAlur()
+export function evaluasiFlagAlurDariJson(jsonMentah: string): KunciAlur {
+  const teksBersih = jsonMentah?.trim();
+  if (!teksBersih) {
+    return evaluasiPetaFlagAlur(FLAG_ALUR_DEFAULT);
+  }
+
+  try {
+    const hasilParse: unknown = JSON.parse(teksBersih);
+    if (
+      !hasilParse ||
+      typeof hasilParse !== 'object' ||
+      Array.isArray(hasilParse)
+    ) {
+      return evaluasiPetaFlagAlur(FLAG_ALUR_DEFAULT);
+    }
+
+    const objek = hasilParse as Record<string, unknown>;
+    const petaFlag: PetaFlagAlur = {
+      FF_A: objek.FF_A === true,
+      FF_B: objek.FF_B === true,
+      FF_C: objek.FF_C === true,
+    };
+    return evaluasiPetaFlagAlur(petaFlag);
+  } catch {
+    return evaluasiPetaFlagAlur(FLAG_ALUR_DEFAULT);
+  }
+}
+
+// Konfigurasi Strategi Rilis Eksperimen (Trunk-Based Development).
+//
+// Strategi 1 (`version_release`):
+//   Ubah STRATEGI_RILIS = 'version_release' dan ubah FLAG_KOMPILASI
+//   (misalnya { FF_A: false, FF_B: true, FF_C: false }), lalu commit & push ke `main`
+//   untuk memicu pipeline Jenkins 4-tahap.
+//
+// Strategi 2 (`feature_flag`):
+//   Biarkan STRATEGI_RILIS = 'feature_flag'. Alur aktif dikontrol saat runtime
+//   melalui Firebase Remote Config parameter JSON `flow_feature_flags` tanpa rebuild APK.
 export const KONFIGURASI_EKSPERIMEN: {
   readonly STRATEGI_RILIS: StrategiRilis;
-  readonly ALUR_KOMPILASI: KunciAlur;
+  readonly FLAG_KOMPILASI: PetaFlagAlur;
   readonly KUNCI_REMOTE_CONFIG: string;
-  readonly ALUR_DEFAULT: KunciAlur;
+  readonly FLAG_DEFAULT: PetaFlagAlur;
   readonly INTERVAL_FETCH_MIN_MS: number;
 } = {
   STRATEGI_RILIS: 'feature_flag',
-  ALUR_KOMPILASI: 'flow_a',
-  KUNCI_REMOTE_CONFIG: 'active_flow_key',
-  ALUR_DEFAULT: 'flow_a',
+  FLAG_KOMPILASI: {
+    FF_A: true,
+    FF_B: false,
+    FF_C: false,
+  },
+  KUNCI_REMOTE_CONFIG: 'flow_feature_flags',
+  FLAG_DEFAULT: FLAG_ALUR_DEFAULT,
   // 0 ms mengizinkan fetch langsung pada eksperimen terkontrol (jeda 30 detik dijaga dari luar)
   INTERVAL_FETCH_MIN_MS: 0,
 };
