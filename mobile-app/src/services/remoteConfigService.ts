@@ -1,32 +1,32 @@
 import {
-  EXPERIMENT_CONFIG,
-  FlowKey,
-  isValidFlowKey,
+  apakahKunciAlurValid,
+  KONFIGURASI_EKSPERIMEN,
+  KunciAlur,
 } from '../config/experimentConfig';
 
-type RemoteConfigInstance = {
-  setConfigSettings: (settings: {
+type InstansRemoteConfig = {
+  setConfigSettings: (pengaturan: {
     minimumFetchIntervalMillis: number;
   }) => Promise<void>;
-  setDefaults: (defaults: Record<string, string>) => Promise<null>;
+  setDefaults: (nilaiBawaan: Record<string, string>) => Promise<null>;
   fetchAndActivate: () => Promise<boolean>;
   activate: () => Promise<boolean>;
-  getString: (key: string) => string;
+  getString: (kunci: string) => string;
   onConfigUpdated?: (
-    listener: (
-      event?: { updatedKeys?: string[] },
-      error?: Error,
+    pendengar: (
+      kejadian?: { updatedKeys?: string[] },
+      err?: Error,
     ) => void | Promise<void>,
   ) => () => void;
 };
 
-function getRemoteConfigInstance(): RemoteConfigInstance | null {
+function ambilInstansRemoteConfig(): InstansRemoteConfig | null {
   try {
-    // Lazy require so baseline flavor or Jest tests without native Firebase still work cleanly
-    const mod = require('@react-native-firebase/remote-config');
-    const remoteConfigFn = mod?.default ?? mod;
-    if (typeof remoteConfigFn === 'function') {
-      return remoteConfigFn() as RemoteConfigInstance;
+    // Gunakan lazy require agar flavor baseline atau mode tanpa native Firebase tetap aman tanpa crash
+    const modul = require('@react-native-firebase/remote-config');
+    const fungsiRemoteConfig = modul?.default ?? modul;
+    if (typeof fungsiRemoteConfig === 'function') {
+      return fungsiRemoteConfig() as InstansRemoteConfig;
     }
     return null;
   } catch {
@@ -34,109 +34,114 @@ function getRemoteConfigInstance(): RemoteConfigInstance | null {
   }
 }
 
-export function readActiveFlowFromRemoteConfig(
-  fallback: FlowKey = EXPERIMENT_CONFIG.DEFAULT_FLOW,
-): FlowKey {
-  const rc = getRemoteConfigInstance();
-  if (!rc) {
-    return fallback;
+export function bacaAlurAktifDariRemoteConfig(
+  cadangan: KunciAlur = KONFIGURASI_EKSPERIMEN.ALUR_DEFAULT,
+): KunciAlur {
+  const remoteConfig = ambilInstansRemoteConfig();
+  if (!remoteConfig) {
+    return cadangan;
   }
-  const value = rc.getString(EXPERIMENT_CONFIG.REMOTE_CONFIG_KEY)?.trim();
-  return isValidFlowKey(value) ? value : fallback;
+  const nilai = remoteConfig
+    .getString(KONFIGURASI_EKSPERIMEN.KUNCI_REMOTE_CONFIG)
+    ?.trim();
+  return apakahKunciAlurValid(nilai) ? nilai : cadangan;
 }
 
-export async function initializeAndFetchFlow(
-  defaultFlow: FlowKey = EXPERIMENT_CONFIG.DEFAULT_FLOW,
-): Promise<{ flow: FlowKey; fetched: boolean; error?: string }> {
-  const rc = getRemoteConfigInstance();
-  if (!rc) {
+export async function inisialisasiDanAmbilAlur(
+  alurBawaan: KunciAlur = KONFIGURASI_EKSPERIMEN.ALUR_DEFAULT,
+): Promise<{ alur: KunciAlur; berhasilAmbil: boolean; err?: string }> {
+  const remoteConfig = ambilInstansRemoteConfig();
+  if (!remoteConfig) {
     return {
-      flow: defaultFlow,
-      fetched: false,
-      error: 'Remote Config native module unavailable (baseline flavor or test)',
+      alur: alurBawaan,
+      berhasilAmbil: false,
+      err: 'Modul native Remote Config tidak tersedia (mode baseline/offline)',
     };
   }
 
   try {
-    await rc.setConfigSettings({
-      minimumFetchIntervalMillis:
-        EXPERIMENT_CONFIG.REMOTE_CONFIG_MIN_FETCH_INTERVAL_MS,
+    await remoteConfig.setConfigSettings({
+      minimumFetchIntervalMillis: KONFIGURASI_EKSPERIMEN.INTERVAL_FETCH_MIN_MS,
     });
-    await rc.setDefaults({
-      [EXPERIMENT_CONFIG.REMOTE_CONFIG_KEY]: defaultFlow,
+    await remoteConfig.setDefaults({
+      [KONFIGURASI_EKSPERIMEN.KUNCI_REMOTE_CONFIG]: alurBawaan,
     });
-    const fetched = await rc.fetchAndActivate();
-    const flow = readActiveFlowFromRemoteConfig(defaultFlow);
-    return { flow, fetched };
+    const berhasilAmbil = await remoteConfig.fetchAndActivate();
+    const alur = bacaAlurAktifDariRemoteConfig(alurBawaan);
+    return { alur, berhasilAmbil };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const pesan = err instanceof Error ? err.message : String(err);
     return {
-      flow: readActiveFlowFromRemoteConfig(defaultFlow),
-      fetched: false,
-      error: message,
+      alur: bacaAlurAktifDariRemoteConfig(alurBawaan),
+      berhasilAmbil: false,
+      err: pesan,
     };
   }
 }
 
-export async function manualFetchFlow(
-  fallback: FlowKey = EXPERIMENT_CONFIG.DEFAULT_FLOW,
-): Promise<{ flow: FlowKey; fetched: boolean; error?: string }> {
-  const rc = getRemoteConfigInstance();
-  if (!rc) {
+export async function ambilAlurManual(
+  cadangan: KunciAlur = KONFIGURASI_EKSPERIMEN.ALUR_DEFAULT,
+): Promise<{ alur: KunciAlur; berhasilAmbil: boolean; err?: string }> {
+  const remoteConfig = ambilInstansRemoteConfig();
+  if (!remoteConfig) {
     return {
-      flow: fallback,
-      fetched: false,
-      error: 'Remote Config native module unavailable',
+      alur: cadangan,
+      berhasilAmbil: false,
+      err: 'Modul native Remote Config tidak tersedia',
     };
   }
 
   try {
-    const fetched = await rc.fetchAndActivate();
-    const flow = readActiveFlowFromRemoteConfig(fallback);
-    return { flow, fetched };
+    const berhasilAmbil = await remoteConfig.fetchAndActivate();
+    const alur = bacaAlurAktifDariRemoteConfig(cadangan);
+    return { alur, berhasilAmbil };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const pesan = err instanceof Error ? err.message : String(err);
     return {
-      flow: fallback,
-      fetched: false,
-      error: message,
+      alur: cadangan,
+      berhasilAmbil: false,
+      err: pesan,
     };
   }
 }
 
-export function subscribeToRemoteFlowUpdates(
-  onFlowUpdated: (flow: FlowKey) => void,
-  onError?: (error: string) => void,
+export function berlanggananPembaruanAlur(
+  saatAlurDiperbarui: (alur: KunciAlur) => void,
+  saatErr?: (pesanErr: string) => void,
 ): () => void {
-  const rc = getRemoteConfigInstance();
-  if (!rc || typeof rc.onConfigUpdated !== 'function') {
+  const remoteConfig = ambilInstansRemoteConfig();
+  if (!remoteConfig || typeof remoteConfig.onConfigUpdated !== 'function') {
     return () => {};
   }
 
   try {
-    const unsubscribe = rc.onConfigUpdated(async (_event, error) => {
-      if (error) {
-        onError?.(error.message);
-        return;
-      }
-      try {
-        await rc.activate();
-        const nextFlow = readActiveFlowFromRemoteConfig(
-          EXPERIMENT_CONFIG.DEFAULT_FLOW,
-        );
-        onFlowUpdated(nextFlow);
-      } catch (activateErr) {
-        const message =
-          activateErr instanceof Error
-            ? activateErr.message
-            : String(activateErr);
-        onError?.(message);
-      }
-    });
-    return typeof unsubscribe === 'function' ? unsubscribe : () => {};
+    const berhentiLangganan = remoteConfig.onConfigUpdated(
+      async (_kejadian, err) => {
+        if (err) {
+          saatErr?.(err.message);
+          return;
+        }
+        try {
+          await remoteConfig.activate();
+          const alurBerikutnya = bacaAlurAktifDariRemoteConfig(
+            KONFIGURASI_EKSPERIMEN.ALUR_DEFAULT,
+          );
+          saatAlurDiperbarui(alurBerikutnya);
+        } catch (errAktivasi) {
+          const pesan =
+            errAktivasi instanceof Error
+              ? errAktivasi.message
+              : String(errAktivasi);
+          saatErr?.(pesan);
+        }
+      },
+    );
+    return typeof berhentiLangganan === 'function'
+      ? berhentiLangganan
+      : () => {};
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    onError?.(message);
+    const pesan = err instanceof Error ? err.message : String(err);
+    saatErr?.(pesan);
     return () => {};
   }
 }
