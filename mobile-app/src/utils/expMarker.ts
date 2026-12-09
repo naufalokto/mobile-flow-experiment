@@ -1,24 +1,19 @@
 import { NativeModules } from 'react-native';
-import { FlowKey } from '../config/experimentConfig';
+import { KunciAlur } from '../config/experimentConfig';
 
-type ExpMarkerNativeModule = {
-  logFlowActive?: (flowKey: string) => void;
+type ModulNativePenandaEksperimen = {
+  logFlowActive?: (kunciAlur: string) => void;
 };
 
-/**
- * Emits the experiment marker when a flow UI renders:
- * - Native Android Log.i("EXP_MARKER", "FLOW_ACTIVE=<flow>") via ExpMarkerModule
- *   (captured by `adb logcat -s EXP_MARKER`)
- * - JS console.info fallback (captured by `adb logcat -s ReactNativeJS`)
- */
-export function emitFlowActiveMarker(flowKey: FlowKey): void {
-  const nativeModule = NativeModules?.ExpMarker as
-    | ExpMarkerNativeModule
+// Mengirim penanda eksperimen saat UI alur aktif selesai dirender: Log native Android Log.i("EXP_MARKER", "FLOW_ACTIVE=<flow>") lewat ExpMarkerModule(ditangkap dengan `adb logcat -s EXP_MARKER`)
+export function kirimPenandaAlurAktif(kunciAlur: KunciAlur): void {
+  const modulNative = NativeModules?.ExpMarker as
+    | ModulNativePenandaEksperimen
     | undefined;
 
-  if (nativeModule && typeof nativeModule.logFlowActive === 'function') {
-    nativeModule.logFlowActive(flowKey);
+  if (modulNative && typeof modulNative.logFlowActive === 'function') {
+    modulNative.logFlowActive(kunciAlur);
   }
 
-  console.info(`[EXP_MARKER] FLOW_ACTIVE=${flowKey}`);
+  console.info(`[EXP_MARKER] FLOW_ACTIVE=${kunciAlur}`);
 }

@@ -1,40 +1,35 @@
-export type FlowKey = 'StandardFlow' | 'PromoFlow' | 'EmergencyFlow';
+export type KunciAlur = 'flow_a' | 'flow_b' | 'flow_c';
 
-export type ReleaseStrategy = 'feature_flag' | 'version_release';
+export type StrategiRilis = 'feature_flag' | 'version_release';
 
-export const VALID_FLOW_KEYS: readonly FlowKey[] = [
-  'StandardFlow',
-  'PromoFlow',
-  'EmergencyFlow',
+export type SumberAlur =
+  | 'compile_time'
+  | 'remote_config_default'
+  | 'remote_config_fetch'
+  | 'remote_config_realtime';
+
+export const DAFTAR_KUNCI_ALUR_VALID: readonly KunciAlur[] = [
+  'flow_a',
+  'flow_b',
+  'flow_c',
 ] as const;
 
-export function isValidFlowKey(value: string): value is FlowKey {
-  return (VALID_FLOW_KEYS as readonly string[]).includes(value);
+export function apakahKunciAlurValid(nilai: string): nilai is KunciAlur {
+  return (DAFTAR_KUNCI_ALUR_VALID as readonly string[]).includes(nilai);
 }
 
-/**
- * Experiment Release Configuration (Trunk-Based Development).
- *
- * Strategy 1 (`version_release`):
- *   Set RELEASE_STRATEGY = 'version_release' and update COMPILE_TIME_FLOW
- *   (e.g., 'StandardFlow' -> 'PromoFlow' for S2, or revert to 'StandardFlow' for S3),
- *   then commit & push to `main` to trigger the 4-stage Jenkins pipeline.
- *
- * Strategy 2 (`feature_flag`):
- *   Keep RELEASE_STRATEGY = 'feature_flag'. Active flow is controlled at runtime
- *   via Firebase Remote Config key `active_flow_key` without rebuilding the APK.
- */
-export const EXPERIMENT_CONFIG: {
-  readonly RELEASE_STRATEGY: ReleaseStrategy;
-  readonly COMPILE_TIME_FLOW: FlowKey;
-  readonly REMOTE_CONFIG_KEY: string;
-  readonly DEFAULT_FLOW: FlowKey;
-  readonly REMOTE_CONFIG_MIN_FETCH_INTERVAL_MS: number;
+// konfigurasi experiment 1: version release (default) 2: remote config (fetch) + feature flag (realtime) 
+export const KONFIGURASI_EKSPERIMEN: {
+  readonly STRATEGI_RILIS: StrategiRilis;
+  readonly ALUR_KOMPILASI: KunciAlur;
+  readonly KUNCI_REMOTE_CONFIG: string;
+  readonly ALUR_DEFAULT: KunciAlur;
+  readonly INTERVAL_FETCH_MIN_MS: number;
 } = {
-  RELEASE_STRATEGY: 'feature_flag',
-  COMPILE_TIME_FLOW: 'StandardFlow',
-  REMOTE_CONFIG_KEY: 'active_flow_key',
-  DEFAULT_FLOW: 'StandardFlow',
-  // 0 ms allows immediate fetch in controlled experiment (30s cooldown enforced externally)
-  REMOTE_CONFIG_MIN_FETCH_INTERVAL_MS: 0,
+  STRATEGI_RILIS: 'feature_flag',
+  ALUR_KOMPILASI: 'flow_a',
+  KUNCI_REMOTE_CONFIG: 'active_flow_key',
+  ALUR_DEFAULT: 'flow_a',
+  // 0 ms mengizinkan fetch langsung pada eksperimen terkontrol (jeda 30 detik dijaga dari luar)
+  INTERVAL_FETCH_MIN_MS: 0,
 };
