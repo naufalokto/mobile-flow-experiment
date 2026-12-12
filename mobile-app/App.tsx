@@ -20,8 +20,8 @@ import {
 import { cariDefinisiAlur } from './src/flows/flowRegistry';
 import {
   ambilAlurManual,
-  berlanggananPembaruanAlur,
   inisialisasiDanAmbilAlur,
+  subscribeFirebaseFlow,
 } from './src/services/remoteConfigService';
 import { kirimPenandaAlurAktif } from './src/utils/expMarker';
 
@@ -93,7 +93,7 @@ function LayarEksperimen() {
       );
     })();
 
-    const berhentiLangganan = berlanggananPembaruanAlur(
+    const unsubscribe = subscribeFirebaseFlow(
       alurBerikutnya => {
         if (!masihTerpasang) {
           return;
@@ -112,7 +112,7 @@ function LayarEksperimen() {
 
     return () => {
       masihTerpasang = false;
-      berhentiLangganan();
+      unsubscribe();
     };
   }, [strategi]);
 

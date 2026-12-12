@@ -5,19 +5,30 @@ import {
   KunciAlur,
 } from '../config/experimentConfig';
 
+type PengaturanRemoteConfig = {
+  minimumFetchIntervalMillis: number;
+  fetchTimeoutMillis?: number;
+};
+
 type InstansRemoteConfig = {
-  setConfigSettings: (pengaturan: {
-    minimumFetchIntervalMillis: number;
-  }) => Promise<void>;
-  setDefaults: (nilaiBawaan: Record<string, string>) => Promise<null>;
-  fetchAndActivate: () => Promise<boolean>;
-  activate: () => Promise<boolean>;
-  getString: (kunci: string) => string;
-  onConfigUpdated?: (
-    pendengar: (
-      kejadian?: { updatedKeys?: string[] },
-      err?: Error,
-    ) => void | Promise<void>,
+  settings: PengaturanRemoteConfig;
+  defaultConfig: Record<string, string | number | boolean>;
+};
+
+type ObserverPembaruanConfig = {
+  next: (pembaruan: unknown) => void | Promise<void>;
+  error: (err: Error) => void;
+  complete: () => void;
+};
+
+type ModulRemoteConfigV27 = {
+  getRemoteConfig: () => InstansRemoteConfig;
+  fetchAndActivate: (instans: InstansRemoteConfig) => Promise<boolean>;
+  activate: (instans: InstansRemoteConfig) => Promise<boolean>;
+  getString: (instans: InstansRemoteConfig, kunci: string) => string;
+  onConfigUpdate?: (
+    instans: InstansRemoteConfig,
+    observer: ObserverPembaruanConfig,
   ) => () => void;
 };
 
@@ -26,13 +37,25 @@ const ALUR_FALLBACK_DEFAULT: KunciAlur = evaluasiPetaFlagAlur(
   KONFIGURASI_EKSPERIMEN.FLAG_DEFAULT,
 );
 
-function ambilInstansRemoteConfig(): InstansRemoteConfig | null {
+function ambilModulDanInstans(): {
+  modul: ModulRemoteConfigV27;
+  instans: InstansRemoteConfig;
+} | null {
   try {
     // Gunakan lazy require agar flavor baseline atau mode tanpa native Firebase tetap aman tanpa crash
-    const modul = require('@react-native-firebase/remote-config');
-    const fungsiRemoteConfig = modul?.default ?? modul;
-    if (typeof fungsiRemoteConfig === 'function') {
-      return fungsiRemoteConfig() as InstansRemoteConfig;
+    const modul =
+      require('@react-native-firebase/remote-config') as Partial<ModulRemoteConfigV27>;
+    if (
+      typeof modul?.getRemoteConfig === 'function' &&
+      typeof modul?.fetchAndActivate === 'function' &&
+      typeof modul?.activate === 'function' &&
+      typeof modul?.getString === 'function'
+    ) {
+      const instans = modul.getRemoteConfig();
+      return {
+        modul: modul as ModulRemoteConfigV27,
+        instans,
+      };
     }
     return null;
   } catch {
@@ -45,17 +68,18 @@ function ambilInstansRemoteConfig(): InstansRemoteConfig | null {
 export function bacaAlurAktifDariRemoteConfig(
   cadangan: KunciAlur = ALUR_FALLBACK_DEFAULT,
 ): KunciAlur {
-  const remoteConfig = ambilInstansRemoteConfig();
-  if (!remoteConfig) {
+  const hasil = ambilModulDanInstans();
+  if (!hasil) {
     return cadangan;
   }
-  const jsonMentah = remoteConfig.getString(
+  const jsonRaw = hasil.modul.getString(
+    hasil.instans,
     KONFIGURASI_EKSPERIMEN.KUNCI_REMOTE_CONFIG,
   );
-  if (!jsonMentah?.trim()) {
+  if (!jsonRaw?.trim()) {
     return cadangan;
   }
-  return evaluasiFlagAlurDariJson(jsonMentah);
+  return evaluasiFlagAlurDariJson(jsonRaw);
 }
 
 // Inisialisasi Remote Config + Lapis 4 (Offline / Fetch Failure Guard):
@@ -64,8 +88,8 @@ export function bacaAlurAktifDariRemoteConfig(
 export async function inisialisasiDanAmbilAlur(
   alurBawaan: KunciAlur = ALUR_FALLBACK_DEFAULT,
 ): Promise<{ alur: KunciAlur; berhasilAmbil: boolean; err?: string }> {
-  const remoteConfig = ambilInstansRemoteConfig();
-  if (!remoteConfig) {
+  const hasil = ambilModulDanInstans();
+  if (!hasil) {
     return {
       alur: alurBawaan,
       berhasilAmbil: false,
@@ -74,13 +98,12 @@ export async function inisialisasiDanAmbilAlur(
   }
 
   try {
-    await remoteConfig.setConfigSettings({
-      minimumFetchIntervalMillis: KONFIGURASI_EKSPERIMEN.INTERVAL_FETCH_MIN_MS,
-    });
-    await remoteConfig.setDefaults({
+    hasil.instans.settings.minimumFetchIntervalMillis =
+      KONFIGURASI_EKSPERIMEN.INTERVAL_FETCH_MIN_MS;
+    hasil.instans.defaultConfig = {
       [KONFIGURASI_EKSPERIMEN.KUNCI_REMOTE_CONFIG]: JSON_FLAG_DEFAULT,
-    });
-    const berhasilAmbil = await remoteConfig.fetchAndActivate();
+    };
+    const berhasilAmbil = await hasil.modul.fetchAndActivate(hasil.instans);
     const alur = bacaAlurAktifDariRemoteConfig(alurBawaan);
     return { alur, berhasilAmbil };
   } catch (err) {
@@ -96,8 +119,8 @@ export async function inisialisasiDanAmbilAlur(
 export async function ambilAlurManual(
   cadangan: KunciAlur = ALUR_FALLBACK_DEFAULT,
 ): Promise<{ alur: KunciAlur; berhasilAmbil: boolean; err?: string }> {
-  const remoteConfig = ambilInstansRemoteConfig();
-  if (!remoteConfig) {
+  const hasil = ambilModulDanInstans();
+  if (!hasil) {
     return {
       alur: cadangan,
       berhasilAmbil: false,
@@ -106,7 +129,7 @@ export async function ambilAlurManual(
   }
 
   try {
-    const berhasilAmbil = await remoteConfig.fetchAndActivate();
+    const berhasilAmbil = await hasil.modul.fetchAndActivate(hasil.instans);
     const alur = bacaAlurAktifDariRemoteConfig(cadangan);
     return { alur, berhasilAmbil };
   } catch (err) {
@@ -119,24 +142,20 @@ export async function ambilAlurManual(
   }
 }
 
-export function berlanggananPembaruanAlur(
+export function subscribeFirebaseFlow(
   saatAlurDiperbarui: (alur: KunciAlur) => void,
   saatErr?: (pesanErr: string) => void,
 ): () => void {
-  const remoteConfig = ambilInstansRemoteConfig();
-  if (!remoteConfig || typeof remoteConfig.onConfigUpdated !== 'function') {
+  const hasil = ambilModulDanInstans();
+  if (!hasil || typeof hasil.modul.onConfigUpdate !== 'function') {
     return () => {};
   }
 
   try {
-    const berhentiLangganan = remoteConfig.onConfigUpdated(
-      async (_kejadian, err) => {
-        if (err) {
-          saatErr?.(err.message);
-          return;
-        }
+    const unsubscribe = hasil.modul.onConfigUpdate(hasil.instans, {
+      next: async () => {
         try {
-          await remoteConfig.activate();
+          await hasil.modul.activate(hasil.instans);
           const alurBerikutnya = bacaAlurAktifDariRemoteConfig(
             ALUR_FALLBACK_DEFAULT,
           );
@@ -149,10 +168,13 @@ export function berlanggananPembaruanAlur(
           saatErr?.(pesan);
         }
       },
-    );
-    return typeof berhentiLangganan === 'function'
-      ? berhentiLangganan
-      : () => {};
+      error: err => {
+        const pesan = err instanceof Error ? err.message : String(err);
+        saatErr?.(pesan);
+      },
+      complete: () => {},
+    });
+    return typeof unsubscribe === 'function' ? unsubscribe : () => {};
   } catch (err) {
     const pesan = err instanceof Error ? err.message : String(err);
     saatErr?.(pesan);
