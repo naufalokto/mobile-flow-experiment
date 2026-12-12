@@ -48,8 +48,8 @@ export function evaluasiPetaFlagAlur(petaFlag: PetaFlagAlur): KunciAlur {
 // Parser & evaluator JSON tunggal dari Firebase Remote Config:
 // - Lapis 1 (Malformed / Empty JSON Guard): JSON kosong/rusak -> fallback FLAG_ALUR_DEFAULT ('flow_a')
 // - Lapis 2 & 3 diteruskan ke evaluasiPetaFlagAlur()
-export function evaluasiFlagAlurDariJson(jsonMentah: string): KunciAlur {
-  const teksBersih = jsonMentah?.trim();
+export function evaluasiFlagAlurDariJson(jsonRaw: string): KunciAlur {
+  const teksBersih = jsonRaw?.trim();
   if (!teksBersih) {
     return evaluasiPetaFlagAlur(FLAG_ALUR_DEFAULT);
   }
