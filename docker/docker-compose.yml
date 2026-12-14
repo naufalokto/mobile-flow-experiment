@@ -1,0 +1,26 @@
+services:
+  jenkins:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mobile-flow-jenkins
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+      - "50000:50000"
+    shm_size: "2gb"
+    environment:
+      - JAVA_OPTS=-Xmx1024m
+      - GRADLE_USER_HOME=/var/jenkins_home/.gradle
+      - NPM_CONFIG_CACHE=/var/jenkins_home/.npm
+      - ANDROID_HOME=/opt/android-sdk
+      - ANDROID_SDK_ROOT=/opt/android-sdk
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - gradle_cache:/var/jenkins_home/.gradle
+      - npm_cache:/var/jenkins_home/.npm
+
+volumes:
+  jenkins_home:
+  gradle_cache:
+  npm_cache:
