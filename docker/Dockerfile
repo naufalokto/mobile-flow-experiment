@@ -22,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # node 24 + firebase cli
 RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
-    && npm install -g firebase-tools \
+    && npm install -g firebase-tools@13.31.2 \
     && rm -rf /var/lib/apt/lists/* /root/.npm
 
 # android sdk & ndk (sesuai android/build.gradle)

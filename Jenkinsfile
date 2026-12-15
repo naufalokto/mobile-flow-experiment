@@ -95,13 +95,15 @@ pipeline {
                             file(credentialsId: 'firebase-service-account-json', variable: 'GOOGLE_APPLICATION_CREDENTIALS'),
                             string(credentialsId: 'firebase-android-app-id', variable: 'FIREBASE_ANDROID_APP_ID')
                         ]) {
-                            sh """
-                                set -e
-                                firebase appdistribution:distribute "${apkPath}" \
-                                    --app "\$FIREBASE_ANDROID_APP_ID" \
-                                    --groups "${params.TESTER_GROUPS}" \
-                                    --release-notes "${notes}"
-                            """
+                            withEnv(["EXP_RELEASE_NOTES=${notes}"]) {
+                                sh """
+                                    set -e
+                                    firebase appdistribution:distribute "${apkPath}" \
+                                        --app "\$FIREBASE_ANDROID_APP_ID" \
+                                        --groups "${params.TESTER_GROUPS}" \
+                                        --release-notes "\$EXP_RELEASE_NOTES"
+                                """
+                            }
                         }
                     }
                 }
