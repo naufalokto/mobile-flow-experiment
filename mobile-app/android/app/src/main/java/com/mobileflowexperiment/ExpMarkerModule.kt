@@ -10,8 +10,12 @@ class ExpMarkerModule(reactContext: ReactApplicationContext) :
 
   override fun getName(): String = "ExpMarker"
 
+  override fun getConstants(): MutableMap<String, Any> =
+    hashMapOf("ENABLE_REMOTE_CONFIG" to BuildConfig.ENABLE_REMOTE_CONFIG)
+
   @ReactMethod
-  fun logFlowActive(flowKey: String) {
-    Log.i("EXP_MARKER", "FLOW_ACTIVE=$flowKey")
+  fun logFlowActive(flowKey: String, source: String, timestampMs: Double) {
+    val ts = timestampMs.toLong()
+    Log.i("EXP_MARKER", "FLOW_ACTIVE=$flowKey SRC=$source TS=$ts")
   }
 }

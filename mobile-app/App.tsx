@@ -60,10 +60,10 @@ function LayarEksperimen() {
   const alurAktif = cariDefinisiAlur(kunciAlurAktif);
   const KomponenAlurAktif = alurAktif.Komponen;
 
-  // Kirim penanda EXP_MARKER ke Android logcat tepat setelah alur aktif selesai dirender
+  // Kirim penanda EXP_MARKER (flow, sumber, timestamp) ke Android logcat tepat setelah alur aktif dirender
   useEffect(() => {
-    kirimPenandaAlurAktif(alurAktif.id);
-  }, [alurAktif.id]);
+    kirimPenandaAlurAktif(alurAktif.id, sumberAlur);
+  }, [alurAktif.id, sumberAlur]);
 
   // Strategi 2 (`feature_flag`): inisialisasi Remote Config & dengarkan pembaruan real-time
   useEffect(() => {
