@@ -15,8 +15,24 @@ jest.mock('react-native-safe-area-context', () => {
   };
 });
 
-test('renders correctly', async () => {
-  await ReactTestRenderer.act(() => {
-    ReactTestRenderer.create(<App />);
+test('renders correctly without act warnings', async () => {
+  const infoSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
+  let renderer: ReactTestRenderer.ReactTestRenderer | undefined;
+
+  await ReactTestRenderer.act(async () => {
+    renderer = ReactTestRenderer.create(<App />);
+    await Promise.resolve();
   });
+
+//checking assertion untuk console.info
+  expect(infoSpy).toHaveBeenCalledWith(
+    expect.stringMatching(
+      /^\[EXP_MARKER\] FLOW_ACTIVE=flow_a SRC=remote_config_default TS=\d+$/,
+    ),
+  );
+
+  await ReactTestRenderer.act(async () => {
+    renderer?.unmount();
+  });
+  infoSpy.mockRestore();
 });
